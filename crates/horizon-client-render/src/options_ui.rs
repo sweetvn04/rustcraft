@@ -1690,6 +1690,18 @@ enum WKind {
         selected: bool,
         code: String,
     },
+    Meter {
+        value: f32,
+        marker: Option<f32>,
+        active: bool,
+    },
+    Field {
+        page: usize,
+        row: usize,
+        label: Text,
+        text: String,
+        max: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Widget {
@@ -1712,6 +1724,7 @@ enum FocusId {
     Cycle(Opt),
     Act(Act),
     Lang(String),
+    PageField(usize, usize),
     Index(usize),
 }
 
@@ -1724,6 +1737,7 @@ fn focus_id(i: usize, wd: &Widget) -> FocusId {
         } => FocusId::Cycle(*opt),
         WKind::Button { act, .. } if *act != Act::None => FocusId::Act(act.clone()),
         WKind::LanguageRow { code, .. } => FocusId::Lang(code.clone()),
+        WKind::Field { page, row, .. } => FocusId::PageField(*page, *row),
         _ => FocusId::Index(i),
     }
 }
@@ -1740,6 +1754,7 @@ fn matches_focus(id: &FocusId, i: usize, wd: &Widget) -> bool {
         ) => a == opt,
         (FocusId::Act(a), WKind::Button { act, .. }) => a == act,
         (FocusId::Lang(a), WKind::LanguageRow { code, .. }) => a == code,
+        (FocusId::PageField(a, b), WKind::Field { page, row, .. }) => a == page && b == row,
         (FocusId::Index(idx), _) => *idx == i,
         _ => false,
     }
@@ -1885,6 +1900,8 @@ pub struct OptionsUi {
     language_choice: Option<String>,
     language_search: ui::EditBox,
     pub(crate) settings_search: ui::EditBox,
+    pub(super) page_caret: ui::Caret,
+    pub(super) page_field_focused_at: Instant,
     /// Browse mods: the registry's projects, filled by the game.
     pub mod_browser: crate::mod_browser::ModBrowser,
     /// The project whose page is open (`Page::ModProject`).
@@ -2016,6 +2033,8 @@ impl Default for OptionsUi {
             language_choice: None,
             language_search: search,
             settings_search,
+            page_caret: ui::Caret::default(),
+            page_field_focused_at: Instant::now(),
             mod_browser: Default::default(),
             mod_project: String::new(),
             mods_note: None,
@@ -2138,6 +2157,18 @@ enum Row {
     /// A line of grey text (a path).
     Note(String),
     Buttons(Widget, Option<Widget>),
+    Meter {
+        value: f32,
+        marker: Option<f32>,
+        active: bool,
+    },
+    PageField {
+        page: usize,
+        row: usize,
+        label: Text,
+        text: String,
+        max: usize,
+    },
 }
 /// A widget's tooltip (`setTooltip`), unwrapped: drawn while hovered, and
 /// its narration's hint.
@@ -2402,6 +2433,9 @@ impl OptionsUi {
                     .as_ref()
                     .is_some_and(|p| p.search_focused()),
                 Page::ControllerRadialName => self.radial_name_typing(),
+                Page::Added(p) => {
+                    matches!(self.focus, Some(FocusId::PageField(fp, _)) if fp == p)
+                }
                 _ => match self.shell() {
                     Some(shell) => shell.typing(),
                     None => self.settings_search_active(),
@@ -2546,6 +2580,9 @@ impl OptionsUi {
         }
         if page == Page::Studio {
             self.studio.refresh();
+        }
+        if let Page::Added(idx) = page {
+            self.focus_added_page_first_field(idx);
         }
     }
     /// Picks a shader pack (empty for none) through the Shader Packs screen's path: saves any
@@ -3530,6 +3567,11 @@ impl OptionsUi {
                 let v = ui::slider_value(wd.x, wd.w, x);
                 self.slider_value = Some((opt, v, Instant::now()));
                 drag_slider(opt, s, v, &mut events);
+            } else if let (Page::Added(p), Some(FocusId::PageField(fp, r))) =
+                (self.page(), self.focus.clone())
+                && fp == p
+            {
+                self.drag_page_field(atlas, fp, r, x);
             }
             return events;
         }
@@ -3693,6 +3735,29 @@ impl OptionsUi {
                         self.relayout();
                     }
                 }
+                WKind::Field { page, row, max, .. } => {
+                    self.can_change_value = false;
+                    self.page_field_focused_at = Instant::now();
+                    let (page, row, max) = (*page, *row, *max);
+                    let rect = [wd.x, wd.y + 11.0, wd.w, 20.0];
+                    if let Some((mut val, _)) = self.page_field_text(page, row) {
+                        let before = val.clone();
+                        self.page_caret.press(
+                            atlas,
+                            (("added.field", row), &mut val, max),
+                            rect,
+                            x,
+                            self.shift,
+                        );
+                        if val != before
+                            && let Some(registered) = pages::registered().get(page)
+                        {
+                            registered.act(row, horizon_hooks::pages::Act::Edit(val));
+                        }
+                    }
+                    self.relayout();
+                    events.push(Event::ButtonClick);
+                }
                 _ => {}
             }
             break;
@@ -3709,6 +3774,7 @@ impl OptionsUi {
     }
     pub fn release(&mut self) -> Vec<Event> {
         self.scrollbar_drag_y = None;
+        self.page_caret.release();
         if let Some(p) = &mut self.pack_screen {
             p.release();
         }
@@ -4119,6 +4185,9 @@ impl OptionsUi {
             }
             _ => {}
         }
+        if let Page::Added(idx) = self.page() {
+            self.focus_added_page_first_field(idx);
+        }
         events.push(Event::Changed);
         if self.stack.is_empty() {
             events.push(Event::Close);
@@ -4150,6 +4219,11 @@ impl OptionsUi {
             self.split_profiles.type_text(text);
         } else if self.page() == Page::ControllerRadialName {
             self.type_radial_name(text);
+        } else if let (Page::Added(p), Some(FocusId::PageField(fp, r))) =
+            (self.page(), self.focus.clone())
+            && fp == p
+        {
+            self.edit_page_field(fp, r, |edit| edit.insert_text(text));
         } else if let Some(shell) = self.shell_mut() {
             if shell.typing() {
                 shell.type_text(text);
@@ -4196,6 +4270,13 @@ impl OptionsUi {
         }
         if self.page() == Page::ControllerRadialName {
             return self.radial_name_shortcut(shortcut, clipboard);
+        }
+        if let (Page::Added(p), Some(FocusId::PageField(fp, r))) = (self.page(), self.focus.clone())
+            && fp == p
+        {
+            return self.edit_page_field(fp, r, |edit| {
+                let _ = edit.shortcut(shortcut, clipboard);
+            });
         }
         if let Some(shell) = self.shell_mut() {
             return shell.shortcut(shortcut, clipboard);
@@ -4408,6 +4489,26 @@ impl OptionsUi {
             return self.back(s);
         }
 
+        if let (Page::Added(p), Some(FocusId::PageField(fp, r))) = (self.page(), self.focus.clone())
+            && fp == p
+            && key != K::Tab
+        {
+            if matches!(key, K::Enter | K::NumpadEnter) {
+                return self.submit_page_field(fp, r);
+            }
+            self.edit_page_field(fp, r, |edit| {
+                if !edit.key(key, false, shift)
+                    && let Some(t) = text
+                {
+                    let typed: String = t.chars().filter(|c| !c.is_control()).collect();
+                    if !typed.is_empty() {
+                        edit.insert_text(&typed);
+                    }
+                }
+            });
+            return Vec::new();
+        }
+
         // Search field text entry when search box is focused
         if self.focus == Some(FocusId::Search) {
             if key != K::Tab && key != K::ArrowDown {
@@ -4474,7 +4575,8 @@ impl OptionsUi {
                 WKind::Button { active: true, .. }
                 | WKind::Slider { .. }
                 | WKind::Header { .. }
-                | WKind::LanguageRow { .. } => {
+                | WKind::LanguageRow { .. }
+                | WKind::Field { .. } => {
                     focusables.push((focus_id(i, wd), [wd.x, wd.y, wd.w, wd.h], wd.list));
                 }
                 _ => {}
@@ -4510,6 +4612,9 @@ impl OptionsUi {
             self.focus = Some(next_id.clone());
             self.focus_from_keyboard = true;
             self.can_change_value = matches!(next_id, FocusId::Slider(_));
+            if matches!(next_id, FocusId::PageField(..)) {
+                self.page_field_focused_at = Instant::now();
+            }
             if *in_list {
                 if rect[1] < top {
                     self.scroll -= (top - rect[1]) + 4.0;

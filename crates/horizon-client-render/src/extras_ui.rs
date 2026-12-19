@@ -106,6 +106,11 @@ fn add_sections(groups: &mut Vec<Group<ExtraRow>>) {
                     active: true,
                     ..
                 } => Row::new(id, lang::get(label), Value::Press),
+                added::Row::LabelButton {
+                    label,
+                    active: true,
+                    ..
+                } => Row::new(id, label_text(label), Value::Press),
                 added::Row::Key { label, key } => {
                     let key = crate::keybinds::display_name(&key).plain();
                     Row::new(

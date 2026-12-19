@@ -138,6 +138,7 @@ impl UdpWorker {
                 config.mtu_size,
                 Arc::clone(&state),
                 Arc::clone(&config.controls),
+                Arc::clone(&config.audio_out),
                 Arc::clone(&stop),
             )?)
         } else {
@@ -404,11 +405,23 @@ fn flush_playback_to_queue(
     }
     let mut out = audio_out.lock().unwrap_or_else(|e| e.into_inner());
     for frame in scratch.drain(..) {
-        while out.len() >= MAX_QUEUED_OUTPUT_FRAMES {
-            out.pop_front();
-        }
-        out.push_back(frame);
+        push_bounded_frame(&mut out, frame);
     }
+}
+
+pub(super) fn push_output_frame(
+    audio_out: &Arc<Mutex<VecDeque<VoiceAudioFrame>>>,
+    frame: VoiceAudioFrame,
+) {
+    let mut out = audio_out.lock().unwrap_or_else(|e| e.into_inner());
+    push_bounded_frame(&mut out, frame);
+}
+
+fn push_bounded_frame(out: &mut VecDeque<VoiceAudioFrame>, frame: VoiceAudioFrame) {
+    while out.len() >= MAX_QUEUED_OUTPUT_FRAMES {
+        out.pop_front();
+    }
+    out.push_back(frame);
 }
 
 fn send_udp(

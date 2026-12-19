@@ -674,6 +674,50 @@ impl OptionsUi {
                             }
                             y += 25.0;
                         }
+                        Row::Meter {
+                            value,
+                            marker,
+                            active,
+                        } => {
+                            out.push(Widget {
+                                x: cx - 155.0,
+                                y: y + 2.0,
+                                w: 310.0,
+                                h: 10.0,
+                                kind: WKind::Meter {
+                                    value,
+                                    marker,
+                                    active,
+                                },
+                                list: false,
+                                row: 0,
+                            });
+                            y += 14.0;
+                        }
+                        Row::PageField {
+                            page,
+                            row,
+                            label,
+                            text,
+                            max,
+                        } => {
+                            out.push(Widget {
+                                x: cx - 155.0,
+                                y: y + 2.0,
+                                w: 310.0,
+                                h: 32.0,
+                                kind: WKind::Field {
+                                    page,
+                                    row,
+                                    label,
+                                    text,
+                                    max,
+                                },
+                                list: false,
+                                row: 0,
+                            });
+                            y += 37.0;
+                        }
                     }
                     rows.end(&mut out, y);
                 }

@@ -8,31 +8,37 @@ const DEFAULT_PLAYER_EYE_HEIGHT: f64 = 1.62;
 impl<'a> Game<'a> {
     /// Drains pending voice frames from `horizon-hooks` and submits them to `self.audio`.
     pub(in crate::game) fn poll_voice_audio(&mut self, listener: [f64; 3]) {
-        let Some(remote) = self.remote.as_ref().filter(|r| r.external_server) else {
-            return;
-        };
-
+        self.sync_local_voice_ptt();
         let mut frames = Vec::new();
         horizon_hooks::voice::engine::drain_audio(&mut frames);
         if frames.is_empty() {
             return;
         }
 
-        let camera_uuid = remote
-            .camera
-            .and_then(|cam_id| {
-                remote
-                    .level_players
-                    .get(&cam_id)
-                    .copied()
-                    .or_else(|| remote.entities.get(&cam_id).map(|t| t.uuid))
-            })
-            .unwrap_or(remote.profile);
+        let remote = self.remote.as_ref().filter(|r| r.external_server);
+        let camera_uuid = remote.map(|remote| {
+            remote
+                .camera
+                .and_then(|cam_id| {
+                    remote
+                        .level_players
+                        .get(&cam_id)
+                        .copied()
+                        .or_else(|| remote.entities.get(&cam_id).map(|t| t.uuid))
+                })
+                .unwrap_or(remote.profile)
+        });
 
         for frame in frames {
-            let Some((at, range, gain)) =
-                resolve_frame_spatial(self, remote, camera_uuid, listener, &frame)
-            else {
+            let Some((at, range, gain)) = (match frame.space {
+                VoiceSpace::Centered => Some((None, None, frame.gain)),
+                _ => {
+                    let (Some(remote), Some(camera_uuid)) = (remote, camera_uuid) else {
+                        continue;
+                    };
+                    resolve_frame_spatial(self, remote, camera_uuid, listener, &frame)
+                }
+            }) else {
                 continue;
             };
             self.audio.push_voice_with(
@@ -45,6 +51,25 @@ impl<'a> Game<'a> {
                 gain,
             );
         }
+    }
+
+    fn sync_local_voice_ptt(&self) {
+        let external_playing = self.screen == Screen::Playing
+            && self.remote.as_ref().is_some_and(|r| r.external_server);
+        if external_playing {
+            return;
+        }
+        let can_ptt = self.screen == Screen::Playing
+            || (self.screen == Screen::Options && !self.ui.options.typing());
+        let ptt = if can_ptt {
+            let bound = self.settings.keys.get("key.horizon.voice_ptt");
+            bound != "key.keyboard.unknown"
+                && horizon_client::keybinds::key_code(bound)
+                    .is_some_and(|code| self.physical_keys.contains(&code))
+        } else {
+            false
+        };
+        horizon_hooks::voice::engine::set_held_keys(ptt, false);
     }
 }
 

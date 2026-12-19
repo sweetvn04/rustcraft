@@ -12,7 +12,7 @@ use std::{
 use horizon_hooks::voice::{Backend, KeyOutcome, OutboundPayload, ServerJoin, VoiceAudioFrame};
 
 use super::{
-    tx_worker::MicControls,
+    tx_worker::{MicControls, MicTestWorker},
     udp_worker::{ConnectionPhase, UdpWorker, UdpWorkerConfig},
 };
 use crate::{
@@ -44,6 +44,7 @@ struct SessionState {
     outbound: VecDeque<OutboundPayload>,
     secret: Option<SecretPacket>,
     udp: Option<UdpWorker>,
+    test_worker: Option<MicTestWorker>,
     worker_error: Option<String>,
     player_states: HashMap<u128, PlayerState>,
     groups: HashMap<u128, ClientGroup>,
@@ -105,6 +106,60 @@ impl VoiceBackend {
             .as_ref()
             .map(|s| s.player_uuid)
             .or_else(|| state.join.as_ref().map(|j| j.player_uuid))
+    }
+
+    pub fn own_name(&self) -> Option<String> {
+        let uuid = self.own_uuid()?;
+        if let Some(ps) = self.player_state(uuid)
+            && !ps.name.trim().is_empty()
+        {
+            return Some(ps.name);
+        }
+        self.config.snapshot().known_players.get(&uuid).cloned()
+    }
+
+    pub fn is_mic_test(&self) -> bool {
+        self.controls().mic_test.load(Ordering::Acquire)
+    }
+
+    pub fn set_mic_test(&self, enabled: bool) {
+        self.controls().mic_test.store(enabled, Ordering::Release);
+        let (old_test, has_udp) = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let has_udp = state.udp.is_some();
+            if !enabled || has_udp {
+                let old = state.test_worker.take();
+                if let Some(w) = &old {
+                    w.signal_stop();
+                }
+                (old, has_udp)
+            } else if state.test_worker.is_none() {
+                match MicTestWorker::start(Arc::clone(self.controls()), Arc::clone(&self.audio_out))
+                {
+                    Ok(worker) => state.test_worker = Some(worker),
+                    Err(err) => log::warn!("Failed to start mic test worker: {err}"),
+                }
+                (None, false)
+            } else {
+                (None, false)
+            }
+        };
+        drop(old_test);
+        if !enabled && !has_udp {
+            self.controls().transmitting.store(false, Ordering::Release);
+            self.controls().last_db_x10.store(-1270, Ordering::Release);
+            self.controls().set_capture_error(None);
+        }
+    }
+
+    pub fn toggle_mic_test(&self) -> bool {
+        let next = !self.is_mic_test();
+        self.set_mic_test(next);
+        next
+    }
+
+    pub fn mic_error(&self) -> Option<String> {
+        self.controls().capture_error()
     }
 
     pub fn groups_enabled(&self) -> bool {
@@ -309,7 +364,9 @@ impl VoiceBackend {
         }
     }
 
-    fn clear_session_and_take_worker(state: &mut SessionState) -> Option<UdpWorker> {
+    fn clear_session_and_take_worker(
+        state: &mut SessionState,
+    ) -> (Option<UdpWorker>, Option<MicTestWorker>) {
         state.join = None;
         state.outbound.clear();
         state.secret = None;
@@ -319,15 +376,20 @@ impl VoiceBackend {
         state.own_group = None;
         state.last_group_error = None;
         state.categories.clear();
-        let old = state.udp.take();
-        if let Some(worker) = &old {
+        let old_udp = state.udp.take();
+        if let Some(worker) = &old_udp {
             worker.signal_stop();
         }
-        old
+        let old_test = state.test_worker.take();
+        if let Some(worker) = &old_test {
+            worker.signal_stop();
+        }
+        (old_udp, old_test)
     }
 
     fn apply_secret(&self, secret: SecretPacket) {
-        let (old_worker, start_config) = {
+        self.controls().mic_test.store(false, Ordering::Release);
+        let (old_worker, old_test, start_config) = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let Some(join) = state.join.as_ref() else {
                 log::warn!("Received voicechat:secret with no active server session");
@@ -374,6 +436,10 @@ impl VoiceBackend {
             if let Some(w) = &old_worker {
                 w.signal_stop();
             }
+            let old_test = state.test_worker.take();
+            if let Some(w) = &old_test {
+                w.signal_stop();
+            }
 
             let config = UdpWorkerConfig {
                 host,
@@ -393,10 +459,11 @@ impl VoiceBackend {
             };
             state.worker_error = None;
             state.secret = Some(secret);
-            (old_worker, config)
+            (old_worker, old_test, config)
         };
 
-        // Join any replaced worker outside the session mutex.
+        // Join any replaced workers outside the session mutex.
+        drop(old_test);
         drop(old_worker);
 
         match UdpWorker::start(start_config) {
@@ -440,6 +507,7 @@ impl Backend for VoiceBackend {
             .unwrap_or_else(|e| e.into_inner())
             .clear();
         self.connected_sync_pending.store(false, Ordering::Release);
+        self.controls().mic_test.store(false, Ordering::Release);
         let old_worker = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let old = Self::clear_session_and_take_worker(&mut state);
@@ -604,11 +672,16 @@ impl Backend for VoiceBackend {
             .unwrap_or_else(|e| e.into_inner())
             .clear();
         self.connected_sync_pending.store(false, Ordering::Release);
+        self.controls().mic_test.store(false, Ordering::Release);
         let old_worker = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             Self::clear_session_and_take_worker(&mut state)
         };
         drop(old_worker);
+    }
+
+    fn stop_mic_test(&self) {
+        self.set_mic_test(false);
     }
 }
 

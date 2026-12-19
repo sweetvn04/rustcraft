@@ -80,6 +80,9 @@ pub trait Backend: Send + Sync {
 
     /// Called when leaving the server or entering configuration (`StartConfiguration`).
     fn on_disconnect(&self);
+
+    /// Stops any active local microphone test loopback when closing settings or exiting a world.
+    fn stop_mic_test(&self) {}
 }
 
 static BACKENDS: Registry<dyn Backend> = Registry::new();
@@ -162,6 +165,13 @@ pub mod engine {
     pub fn on_disconnect() {
         for backend in super::all() {
             backend.on_disconnect();
+        }
+    }
+
+    /// Stops any active local microphone test loopback on registered voice backends.
+    pub fn stop_mic_test() {
+        for backend in super::all() {
+            backend.stop_mic_test();
         }
     }
 }

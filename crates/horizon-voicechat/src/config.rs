@@ -132,6 +132,10 @@ impl VoiceSettings {
             (self.mic_gain * 100.0).round() as u32,
             std::sync::atomic::Ordering::Release,
         );
+        controls.master_volume_x100.store(
+            (self.master_volume * 100.0).round() as u32,
+            std::sync::atomic::Ordering::Release,
+        );
         controls.set_desired_device(self.input_device.clone());
     }
 

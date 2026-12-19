@@ -294,6 +294,7 @@ impl Game<'_> {
     }
 
     pub(super) fn close_world(&mut self) -> Result<()> {
+        horizon_hooks::voice::engine::stop_mic_test();
         self.land_residents();
         self.interrupt_export_for_world_exit("export interrupted because the world closed");
         self.destroying.clear();

@@ -173,22 +173,57 @@ impl OptionsUi {
                 added::Row::Text { text, .. } => {
                     out.extend(wrap(&text, 64).into_iter().map(Row::Note))
                 }
-                added::Row::Space(_) | added::Row::Field { .. } => continue,
+                added::Row::Space(_) => continue,
+                added::Row::Field {
+                    label, text, max, ..
+                } => {
+                    out.push(Row::PageField {
+                        page,
+                        row: r,
+                        label: tr(label),
+                        text,
+                        max,
+                    });
+                }
+                added::Row::Meter {
+                    value,
+                    marker,
+                    active,
+                } => out.push(Row::Meter {
+                    value,
+                    marker,
+                    active,
+                }),
                 added::Row::Button {
                     label,
                     active,
                     half: true,
                     ..
                 } => {
-                    let mut half = button(0.0, 0.0, 150.0, tr(label), Act::PageRow(page, r));
-                    if !active {
-                        half = inactive(half);
-                    }
-                    match out.last_mut() {
-                        Some(Row::Buttons(_, second @ None)) if half_open => *second = Some(half),
-                        _ => out.push(Row::Buttons(half, None)),
-                    }
-                    half_open = !half_open;
+                    self.push_half_page_button(
+                        &mut out,
+                        &mut half_open,
+                        page,
+                        r,
+                        tr(label),
+                        active,
+                    );
+                    continue;
+                }
+                added::Row::LabelButton {
+                    label,
+                    active,
+                    half: true,
+                    ..
+                } => {
+                    self.push_half_page_button(
+                        &mut out,
+                        &mut half_open,
+                        page,
+                        r,
+                        label_text(label),
+                        active,
+                    );
                     continue;
                 }
                 row => out.push(self.added_row(page, r, row)),
@@ -196,6 +231,26 @@ impl OptionsUi {
             half_open = false;
         }
         out
+    }
+
+    fn push_half_page_button(
+        &self,
+        out: &mut Vec<Row>,
+        half_open: &mut bool,
+        page: usize,
+        r: usize,
+        label: Text,
+        active: bool,
+    ) {
+        let mut half = button(0.0, 0.0, 150.0, label, Act::PageRow(page, r));
+        if !active {
+            half = inactive(half);
+        }
+        match out.last_mut() {
+            Some(Row::Buttons(_, second @ None)) if *half_open => *second = Some(half),
+            _ => out.push(Row::Buttons(half, None)),
+        }
+        *half_open = !*half_open;
     }
 
     fn added_row(&self, page: usize, r: usize, row: added::Row) -> Row {
@@ -209,6 +264,10 @@ impl OptionsUi {
             added::Row::Slider { .. } => Row::Big(Opt::Page(page, r)),
             added::Row::Button { label, active, .. } => {
                 let wide = button(0.0, 0.0, 310.0, tr(label), act);
+                Row::Buttons(if active { wide } else { inactive(wide) }, None)
+            }
+            added::Row::LabelButton { label, active, .. } => {
+                let wide = button(0.0, 0.0, 310.0, label_text(label), act);
                 Row::Buttons(if active { wide } else { inactive(wide) }, None)
             }
             added::Row::Key { label, key } => {
@@ -251,15 +310,100 @@ impl OptionsUi {
                         added::Act::Press
                     },
                 );
-                if let Some(target_id) = added::engine::take_open()
-                    && let Some(target) =
-                        self::registered().iter().position(|p| p.id() == target_id)
-                {
-                    self.show(Page::Added(target));
-                }
+                self.apply_page_open();
                 vec![Event::Changed]
             }
             None => Vec::new(),
+        }
+    }
+
+    pub(super) fn apply_page_open(&mut self) {
+        if let Some(target_id) = added::engine::take_open()
+            && let Some(target) = self::registered().iter().position(|p| p.id() == target_id)
+        {
+            let target_page = Page::Added(target);
+            if let Some(pos) = self.stack.iter().position(|p| *p == target_page) {
+                self.stack.truncate(pos + 1);
+                self.scroll = 0.0;
+                self.scrollbar_drag_y = None;
+                self.focus = None;
+                self.focus_from_keyboard = false;
+                self.focus_added_page_first_field(target);
+                self.relayout();
+            } else {
+                self.show(target_page);
+            }
+        }
+    }
+
+    pub(super) fn focus_added_page_first_field(&mut self, page: usize) {
+        let mut rows = Vec::new();
+        if let Some(registered) = registered().get(page) {
+            registered.rows(&mut rows);
+        }
+        if let Some(first) = rows
+            .iter()
+            .position(|r| matches!(r, added::Row::Field { .. }))
+        {
+            self.focus = Some(FocusId::PageField(page, first));
+            self.focus_from_keyboard = true;
+            self.page_field_focused_at = Instant::now();
+        }
+    }
+
+    pub(super) fn page_field_text(&self, page: usize, row: usize) -> Option<(String, usize)> {
+        match self::row(page, row) {
+            Some(added::Row::Field { text, max, .. }) => Some((text, max)),
+            _ => None,
+        }
+    }
+
+    pub(super) fn edit_page_field(
+        &mut self,
+        page: usize,
+        row: usize,
+        f: impl FnOnce(&mut ui::EditBox),
+    ) -> bool {
+        let Some((mut text, max)) = self.page_field_text(page, row) else {
+            return false;
+        };
+        let before = text.clone();
+        self.page_caret
+            .edit(("added.field", row), &mut text, max, f);
+        if text != before {
+            if let Some(registered) = registered().get(page) {
+                registered.act(row, added::Act::Edit(text));
+            }
+            self.relayout();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn drag_page_field(&mut self, atlas: &HudAtlas, page: usize, row: usize, x: f32) {
+        let Some((mut text, max)) = self.page_field_text(page, row) else {
+            return;
+        };
+        let before = text.clone();
+        self.page_caret
+            .drag(atlas, (("added.field", row), &mut text, max), x);
+        if text != before {
+            if let Some(registered) = registered().get(page) {
+                registered.act(row, added::Act::Edit(text));
+            }
+            self.relayout();
+        }
+    }
+
+    pub(super) fn submit_page_field(&mut self, page: usize, row: usize) -> Vec<Event> {
+        if let Some(registered) = registered().get(page) {
+            registered.act(row, added::Act::Submit);
+            self.apply_page_open();
+            self.relayout();
+            vec![Event::ButtonClick, Event::Changed]
+        } else {
+            Vec::new()
         }
     }
 
@@ -519,5 +663,71 @@ mod tests {
             [3, 5],
             "the inactive half heard nothing"
         );
+    }
+
+    struct FieldSample {
+        text: Mutex<String>,
+        submitted: Mutex<u32>,
+    }
+
+    impl added::Page for FieldSample {
+        fn id(&self) -> &'static str {
+            "test.field"
+        }
+        fn title(&self) -> &'static str {
+            "test.field.title"
+        }
+        fn place(&self) -> added::Place {
+            added::Place::Subpage
+        }
+        fn rows(&self, rows: &mut Vec<added::Row>) {
+            rows.push(
+                added::Row::field("test.field.name", self.text.lock().unwrap().clone()).max(16),
+            );
+            rows.push(added::Row::meter(0.6, Some(0.5), true));
+            rows.push(added::Row::label_button(added::Label::Value("Dynamic".into())).half());
+            rows.push(added::Row::button("gui.cancel").half());
+        }
+        fn act(&self, row: usize, act: added::Act) {
+            match (row, act) {
+                (0, added::Act::Edit(val)) => *self.text.lock().unwrap() = val,
+                (0, added::Act::Submit) => *self.submitted.lock().unwrap() += 1,
+                (2, added::Act::Press) => added::open("test.shaped"),
+                _ => {}
+            }
+        }
+    }
+
+    static FIELD_SAMPLE: FieldSample = FieldSample {
+        text: Mutex::new(String::new()),
+        submitted: Mutex::new(0),
+    };
+    static FIELD_PAGES: [&dyn added::Page; 2] = [&SHAPED, &FIELD_SAMPLE];
+
+    #[test]
+    fn added_page_fields_type_submit_and_return_cleanly() {
+        *FIELD_SAMPLE.text.lock().unwrap() = "Init".into();
+        *FIELD_SAMPLE.submitted.lock().unwrap() = 0;
+        let mut s = Settings::default();
+        TEST_PAGES.set(Some(&FIELD_PAGES));
+        let mut ui = OptionsUi::default();
+        ui.show(Page::Added(0));
+        ui.show(Page::Added(1));
+        assert!(
+            ui.typing(),
+            "first field auto-focused when opening field page"
+        );
+
+        let atlas = super::super::tests::atlas();
+        ui.type_text(&atlas, "X");
+        assert_eq!(*FIELD_SAMPLE.text.lock().unwrap(), "InitX");
+
+        ui.key(&mut s, &atlas, winit::keyboard::KeyCode::Enter, None);
+        assert_eq!(*FIELD_SAMPLE.submitted.lock().unwrap(), 1);
+
+        // Jumping back to an already-open ancestor truncates rather than stacking duplicates.
+        press(&mut ui, &mut s, Act::PageRow(1, 2), false);
+        assert_eq!(ui.page(), Page::Added(0));
+        assert!(!ui.typing());
     }
 }

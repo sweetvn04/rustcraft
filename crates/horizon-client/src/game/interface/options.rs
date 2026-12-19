@@ -222,6 +222,12 @@ impl Game<'_> {
         }
     }
     pub(super) fn draw_options(&mut self, batch: &mut HudBatch) {
+        if matches!(
+            self.ui.options.page(),
+            horizon_client::options_ui::Page::Added(_)
+        ) {
+            self.ui.options.layout_changed();
+        }
         self.watch_pack_folder();
         let tuning =
             (self.title.is_some() && self.options.benchmark.is_none() && !self.options.offscreen)
@@ -467,6 +473,7 @@ impl Game<'_> {
                 Event::PlayMusicTrack(event, track) => self.play_music_track(&event, &track),
                 Event::Close if self.ui.options.resource_error.is_some() => {}
                 Event::Close => {
+                    horizon_hooks::voice::engine::stop_mic_test();
                     self.settings.save(&Self::options_path());
                     let to_game = self.options_from_title;
                     let back = if let Some(screen) = self.panel.recipes_settings_return.take() {

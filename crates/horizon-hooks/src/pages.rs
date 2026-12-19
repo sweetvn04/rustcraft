@@ -24,6 +24,8 @@ pub enum Place {
     /// its own, as Join a Friend is drawn ([`Row::Field`]). It shows heading, note, text, space,
     /// field and button rows; the others belong in the options shell.
     Title,
+    /// A sub-page opened only programmatically via [`open`] (never listed on Horizon Settings).
+    Subpage,
 }
 
 /// One page. Its values live in the crate (statics, often its settings [`crate::settings::Store`]);
@@ -82,6 +84,20 @@ pub enum Row {
         half: bool,
         footer: bool,
     },
+    /// A clickable button with a runtime [`Label`] ([`Row::label_button`]).
+    #[non_exhaustive]
+    LabelButton {
+        label: Label,
+        active: bool,
+        half: bool,
+        footer: bool,
+    },
+    /// A non-interactive horizontal level meter in `[0.0, 1.0]` with an optional threshold marker.
+    Meter {
+        value: f32,
+        marker: Option<f32>,
+        active: bool,
+    },
     /// Text shown as it is, wrapped to the page's width ([`Row::text`]): white, or grey when
     /// `quiet` (secondary); `groups` breaks it only between its `-`-separated groups (a code).
     #[non_exhaustive]
@@ -118,6 +134,25 @@ impl Row {
         }
     }
 
+    /// An active, full-width button whose text comes from a [`Label`].
+    pub fn label_button(label: Label) -> Self {
+        Self::LabelButton {
+            label,
+            active: true,
+            half: false,
+            footer: false,
+        }
+    }
+
+    /// A horizontal level bar (`value` and optional `marker` in `0.0..=1.0`).
+    pub fn meter(value: f32, marker: Option<f32>, active: bool) -> Self {
+        Self::Meter {
+            value: value.clamp(0.0, 1.0),
+            marker: marker.map(|m| m.clamp(0.0, 1.0)),
+            active,
+        }
+    }
+
     /// White text in the page's body, wrapped at spaces.
     pub fn text(text: impl Into<String>) -> Self {
         Self::Text {
@@ -146,24 +181,27 @@ impl Row {
 
     /// A button greyed out (`false`): drawn, never pressed.
     pub fn active(mut self, on: bool) -> Self {
-        if let Self::Button { active, .. } = &mut self {
-            *active = on;
+        match &mut self {
+            Self::Button { active, .. } | Self::LabelButton { active, .. } => *active = on,
+            _ => {}
         }
         self
     }
 
     /// A button half as wide: two in a row sit side by side.
     pub fn half(mut self) -> Self {
-        if let Self::Button { half, .. } = &mut self {
-            *half = true;
+        match &mut self {
+            Self::Button { half, .. } | Self::LabelButton { half, .. } => *half = true,
+            _ => {}
         }
         self
     }
 
     /// A button in the footer, beside Done, on a page drawn as its own screen.
     pub fn footer(mut self) -> Self {
-        if let Self::Button { footer, .. } = &mut self {
-            *footer = true;
+        match &mut self {
+            Self::Button { footer, .. } | Self::LabelButton { footer, .. } => *footer = true,
+            _ => {}
         }
         self
     }

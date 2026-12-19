@@ -47,13 +47,16 @@ impl Game<'_> {
         if self.remote.is_some() && self.remote_key(key)? {
             return Ok(false);
         }
+        let external = self.remote.as_ref().is_some_and(|r| r.external_server);
         if self.screen == Screen::Playing
-            && self.remote.as_ref().is_some_and(|r| r.external_server)
             && !(key == KeyCode::KeyG && self.has_quick_actions())
             && let Some(pressed_name) = horizon_client::keybinds::key_name(raw)
         {
             for group in horizon_hooks::actions::engine::all() {
                 for &(action_name, _, _) in *group {
+                    if !external && action_name != "key.horizon.voice_chat" {
+                        continue;
+                    }
                     let bound = self.settings.keys.get(action_name);
                     if bound == "key.keyboard.unknown" || bound != pressed_name {
                         continue;

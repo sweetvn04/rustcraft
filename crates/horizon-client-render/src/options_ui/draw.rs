@@ -524,6 +524,63 @@ impl OptionsUi {
                         true,
                     );
                 }
+                WKind::Meter {
+                    value,
+                    marker,
+                    active,
+                } => {
+                    batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, rgba(18, 18, 21, 255));
+                    batch.fill(
+                        atlas,
+                        wd.x + 1.0,
+                        wd.y + 1.0,
+                        wd.w - 2.0,
+                        wd.h - 2.0,
+                        rgba(8, 8, 11, 220),
+                    );
+                    let fill_w = ((wd.w - 2.0) * value.clamp(0.0, 1.0)).round();
+                    if fill_w > 0.0 {
+                        let color = if *active {
+                            rgba(34, 197, 94, 255)
+                        } else {
+                            rgba(56, 189, 248, 220)
+                        };
+                        batch.fill(atlas, wd.x + 1.0, wd.y + 1.0, fill_w, wd.h - 2.0, color);
+                    }
+                    if let Some(m) = marker {
+                        let mx = (wd.x + 1.0 + (wd.w - 4.0) * m.clamp(0.0, 1.0)).round();
+                        batch.fill(atlas, mx, wd.y, 2.0, wd.h, rgba(245, 158, 11, 255));
+                    }
+                }
+                WKind::Field {
+                    row,
+                    label,
+                    text,
+                    max,
+                    ..
+                } => {
+                    batch.text_styled(atlas, label, wd.x, wd.y, rgba(212, 212, 216, 255), true);
+                    let rect = [wd.x, wd.y + 11.0, wd.w, 20.0];
+                    let hovered_box = ui::hovered(cursor, rect[0], rect[1], rect[2], rect[3])
+                        && (!wd.list || cursor.1 >= top && cursor.1 < bottom);
+                    self.page_caret.draw_hovered(
+                        batch,
+                        atlas,
+                        (("added.field", *row), text.as_str(), *max),
+                        rect,
+                        is_focused,
+                        self.page_field_focused_at,
+                        hovered_box,
+                    );
+                    let caption = label.plain();
+                    crate::widgets::last_narratable(|n| {
+                        n.key = crate::widgets::key_of(&(list_key, wd.row));
+                        n.parent = Some((list_key, wd.row));
+                        if let crate::widgets::What::EditBox { message, .. } = &mut n.what {
+                            *message = caption;
+                        }
+                    });
+                }
             }
             if wd.list && (wd.y < top || wd.y + wd.h > bottom) {
                 batch.clip_since(start, 0.0, top, w, bottom);
