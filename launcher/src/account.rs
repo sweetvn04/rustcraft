@@ -44,6 +44,9 @@ pub const RENEW_AHEAD: u64 = 6 * 3600;
 /// The launcher asks again in the background once the game runs; a "no" then blocks the next
 /// Play, never the running game.
 const OWNERSHIP_TRUSTED: u64 = 24 * 3600;
+/// Offline play gate: allow launching the game without a Microsoft owner; Mojang downloads
+/// still require [`launch`] to verify ownership.
+pub const GATE_OPEN: bool = true;
 
 /// The configured Azure app, if any: the run-time variable wins over the build-time one, and an
 /// empty value means none.
@@ -2961,8 +2964,8 @@ fn launch_inner(
 }
 
 /// The owner gate before the game starts: [`launch`], where the account that plays (the selected
-/// one, else the first) must own the game itself, by the services' answer or, when they can't be
-/// asked, its last one. Never another account's ownership for a name of its own.
+/// one, else the first) must own the game itself unless [`GATE_OPEN`] lets it fall back to an
+/// offline start without a session or owner.
 pub fn launch_for_game(
     ep: &Endpoints,
     client_id: Option<&str>,
@@ -2972,20 +2975,30 @@ pub fn launch_for_game(
     if accounts.selected().is_none() {
         accounts.selected = accounts.accounts.first().map(|a| a.uuid.clone());
     }
-    let pass = launch(ep, client_id, store, accounts)?;
-    // This pass's verdict first: a session means the services just said the
-    // selected account owns it (its save may have failed — the pass already
-    // carries that warning), and a DOES_NOT_OWN reason blocks even if the
-    // cached copy still says otherwise. Only with no answer from the services
-    // does the stored last answer decide, as before.
+    let pass = match launch(ep, client_id, store, accounts) {
+    Ok(pass) => pass,
+    Err(NoOwner { keyring }) if GATE_OPEN => {
+        return Ok(Launch {
+            offline: keyring,
+            ..Launch::default()
+        });
+    }
+    Err(e) => return Err(e),
+    };
     let owns = pass.session.is_some()
-        || (pass.offline.as_deref() != Some(DOES_NOT_OWN)
-            && accounts
-                .selected()
-                .and_then(|a| secrets_in(store, &a.uuid))
-                .is_some_and(|s| s.owns));
+    || (pass.offline.as_deref() != Some(DOES_NOT_OWN)
+        && accounts
+            .selected()
+            .and_then(|a| secrets_in(store, &a.uuid))
+            .is_some_and(|s| s.owns));
+
     if owns {
         Ok(pass)
+    } else if GATE_OPEN {
+        Ok(Launch {
+            offline: pass.offline,
+            ..Launch::default()
+        })
     } else {
         // Why that account can't play (it doesn't own the game, signed out, an unread keyring).
         Err(NoOwner {

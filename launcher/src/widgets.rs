@@ -660,6 +660,7 @@ pub(crate) fn play_press(prepared: bool, owner: Option<bool>, busy: bool) -> Pla
         _ if busy => PlayPress::Nothing,
         (true, _) => PlayPress::Play,
         (false, Some(true)) => PlayPress::PrepareThenPlay,
+        (false, _) if account::GATE_OPEN => PlayPress::PrepareThenPlay,
         (false, _) => PlayPress::Nothing,
     }
 }

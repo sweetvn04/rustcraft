@@ -1031,9 +1031,8 @@ mod tests {
         );
     }
 
-    /// An owner's Play works on a version not prepared yet: it prepares it (downloading
-    /// Minecraft from Mojang when this computer has no install), then plays. Without an owner
-    /// it stays off: signing in comes first.
+    /// An owner's Play works on a version not prepared yet, and with `GATE_OPEN` an offline
+    /// player prepares from their own install first too.
     #[test]
     fn play_prepares_first_for_an_owner() {
         use super::{play_press, PlayPress};
@@ -1043,8 +1042,11 @@ mod tests {
             play_press(false, Some(true), false),
             PlayPress::PrepareThenPlay
         );
-        assert_eq!(play_press(false, Some(false), false), PlayPress::Nothing);
-        assert_eq!(play_press(false, None, false), PlayPress::Nothing);
+        assert_eq!(
+            play_press(false, Some(false), false),
+            PlayPress::PrepareThenPlay
+        );
+        assert_eq!(play_press(false, None, false), PlayPress::PrepareThenPlay);
         assert_eq!(play_press(false, Some(true), true), PlayPress::Nothing);
         assert_eq!(play_press(true, Some(true), true), PlayPress::Nothing);
     }
@@ -1056,8 +1058,8 @@ mod tests {
         let say = |prepared, owner| play_label(play_press(prepared, owner, false), owner);
         assert_eq!(say(true, Some(true)), "Play");
         assert_eq!(say(false, Some(true)), "Prepare & play");
-        assert_eq!(say(false, Some(false)), "Sign in to play");
-        assert_eq!(say(false, None), "Play");
+        assert_eq!(say(false, Some(false)), "Prepare & play");
+        assert_eq!(say(false, None), "Prepare & play");
     }
 
     /// A server's Join (and every other shortcut) waits like Play: not while the version's

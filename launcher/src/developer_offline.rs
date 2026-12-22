@@ -193,11 +193,16 @@ mod tests {
     fn account_gate_is_preserved_without_opt_in_and_for_signed_lineage() {
         if let Ok(tag) = std::env::var("OFFLINE_GATE_TEST_TAG") {
             assert!(!enabled(&tag));
-            let error = crate::backend::client_as(&tag, None).unwrap_err();
-            assert!(
-                error.contains(crate::i18n::tr(crate::backend::SIGN_IN_HINT)),
-                "{error}"
-            );
+            if crate::account::GATE_OPEN {
+                let pass = crate::account::session_for_game(&crate::backend::game_home()).unwrap();
+                assert!(pass.file.is_none());
+            } else {
+                let error = crate::backend::client_as(&tag, None).unwrap_err();
+                assert!(
+                    error.contains(crate::i18n::tr(crate::backend::SIGN_IN_HINT)),
+                    "{error}"
+                );
+            }
             return;
         }
         for (tag, opt_in) in [

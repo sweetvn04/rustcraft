@@ -321,7 +321,7 @@ impl Launcher {
             if horizon_launcher::developer_offline::selected() {
                 Some(true)
             } else {
-                self.owner
+                self.owner_shown()
             },
             self.preparing || any_game_active || self.pending_build_import.is_some(),
         ) {

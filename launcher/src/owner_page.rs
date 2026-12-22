@@ -9,9 +9,22 @@ impl Launcher {
     /// hasn't read it yet. The data question comes first.
     pub(crate) fn asking_owner(&self) -> bool {
         (!horizon_launcher::developer_offline::selected() || sign_in_preview())
-            && (self.owner == Some(false) || sign_in_preview())
+            && (self.owner_shown() == Some(false) || sign_in_preview())
             && (self.owner_screen_open || !self.settings.owner_notice_seen || sign_in_preview())
             && !self.asking_consent()
+    }
+
+    /// `owner` as the window shows it: with `GATE_OPEN`, no owner stays hidden (`None`) so the
+    /// sign-in sheet never blocks offline play.
+    pub(crate) fn owner_shown(&self) -> Option<bool> {
+        if account::GATE_OPEN {
+            match self.owner {
+                Some(false) => None,
+                owner => owner,
+            }
+        } else {
+            self.owner
+        }
     }
 
     /// Opens the screen and starts the sign-in on it; a sign-in already under way (its code on

@@ -808,18 +808,23 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
 
 #[test]
 fn the_game_plays_only_as_an_account_that_owns_it() {
+    assert!(GATE_OPEN);
     let store = MemoryStore::default();
     let (_, ep) = mock(|_| {});
-    // No account: no game.
-    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut Accounts::default());
-    assert_eq!(refused.unwrap_err(), NoOwner::default());
+    // No account: Mojang downloads (`launch`) still refuse, while `launch_for_game` plays offline.
+    assert_eq!(
+        launch(&ep, Some("test-client"), &store, &mut Accounts::default()).unwrap_err(),
+        NoOwner::default()
+    );
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut Accounts::default()).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
     // An owner, none selected: it plays, with its session.
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
     accounts.selected = None;
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
     assert_eq!(pass.session.unwrap().0.name, "Notch");
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
-    // Another account plays: Notch owning the game doesn't let it play under a name of its own.
+    // Another account plays: Notch owning the game doesn't give Alex an owner/session; Alex falls back offline.
     accounts.accounts.push(Account {
         uuid: "other".into(),
         name: "Alex".into(),
@@ -827,15 +832,21 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
         cape: None,
     });
     accounts.play_as("other").unwrap();
-    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
-    assert!(refused
-        .to_string()
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
+    assert!(pass
+        .offline
+        .unwrap()
         .starts_with("Alex is no longer signed in"));
-    // The services say the account that plays doesn't own the game.
+    // The services say the account that plays doesn't own the game: Mojang downloads refuse, game plays offline.
     let (_, ep) = mock(|m| m.owns_game = false);
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
-    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts);
-    assert_eq!(refused.unwrap_err(), NoOwner::default());
+    assert_eq!(
+        launch(&ep, Some("test-client"), &store, &mut accounts).unwrap_err(),
+        NoOwner::default()
+    );
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
 }
 
 /// The gate trusts this launch's verdict, not the keychain copy a failed
@@ -3304,11 +3315,13 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
         skin: None,
         cape: None,
     });
-    // This launch plays as Alex: it is Alex who is told to sign in again (Notch owning the game
-    // doesn't let Alex play), and Notch is still the one `account select` picked.
-    let refused = launch_as(&offline(), Some("test-client"), &store, &mut accounts, alex);
-    assert!(refused
-        .unwrap_err()
+    // This launch plays as Alex: with GATE_OPEN Alex falls back offline without using Notch's
+    // owner/session, and Notch is still the one `account select` picked.
+    let pass = launch_as(&offline(), Some("test-client"), &store, &mut accounts, alex).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
+    assert!(pass
+        .offline
+        .unwrap()
         .starts_with("Alex is no longer signed in"));
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
     // Notch plays with the last answer while the services can't be reached.

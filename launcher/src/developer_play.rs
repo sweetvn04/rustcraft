@@ -4,6 +4,7 @@
 use super::*;
 use horizon_launcher::backend::PlayFound;
 
+
 /// What Play takes from the window when it is pressed.
 pub(crate) struct Plan {
     pub(crate) tag: String,
@@ -57,7 +58,9 @@ pub(crate) fn command(
         recheck,
     }) = pass
     {
-        found.owner = Some(true);
+        if !account::GATE_OPEN || file.is_some() {
+            found.owner = Some(true);
+        }   
         found.recheck = recheck;
         if let Some(file) = file {
             cmd.arg("--session-file").arg(file);
