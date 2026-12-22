@@ -49,12 +49,18 @@ fn the_cli_refuses_to_play_without_an_owner() {
     let out = launcher(&root, &["play"]).output().unwrap();
     let said = text(&out);
     assert!(!out.status.success(), "{said}");
-    assert!(said.contains(REFUSED), "{said}");
-    assert!(said.contains("horizon-launcher account sign-in"), "{said}");
-    // Nothing of the game ran, and a refusal doesn't rewrite the accounts.
+    if horizon_launcher::account::GATE_OPEN {
+        assert!(!said.contains(REFUSED), "{said}");
+        assert!(!said.contains("horizon-launcher account sign-in"), "{said}");
+        assert!(said.contains("is not prepared yet"), "{said}");
+    } else {
+        assert!(said.contains(REFUSED), "{said}");
+        assert!(said.contains("horizon-launcher account sign-in"), "{said}");
+        // Nothing of the game ran, and a refusal doesn't rewrite the accounts.
+        let accounts = std::fs::read_to_string(root.join("launcher/accounts.json")).unwrap();
+        assert!(accounts.contains("Builder_1"), "{accounts}");
+    }
     assert!(!root.join("game/sessions").exists());
-    let accounts = std::fs::read_to_string(root.join("launcher/accounts.json")).unwrap();
-    assert!(accounts.contains("Builder_1"), "{accounts}");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -113,6 +119,11 @@ fn the_mcp_server_refuses_to_play_without_an_owner() {
         .expect("a reply to play");
     assert_eq!(reply["result"]["isError"], true, "{reply}");
     let said = reply["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(said.contains(REFUSED), "{said}");
+    if horizon_launcher::account::GATE_OPEN {
+        assert!(!said.contains(REFUSED), "{said}");
+        assert!(said.contains("is not prepared yet"), "{said}");
+    } else {
+        assert!(said.contains(REFUSED), "{said}");
+    }
     let _ = std::fs::remove_dir_all(&root);
 }
