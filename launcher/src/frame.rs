@@ -995,10 +995,13 @@ impl Launcher {
 
         let (name, how) = self.who_plays();
         let face = self.accounts.selected().map(|a| a.uuid.clone());
+        let offline_active = face
+            .is_none()
+            .then(|| self.accounts.offline_name().map(str::to_owned))
+            .flatten();
         let open = self.account_menu;
-        // Signed out, the chip is only the face: the Sign in with Microsoft button beside it
-        // says it once, and the page tabs keep their room.
-        let signed_in = face.is_some() && !tight;
+        // Signed out without an offline name, the chip is only the face beside Sign in with Microsoft.
+        let show_label = (face.is_some() || offline_active.is_some()) && !tight;
         let chip =
             div()
                 .id("account")
@@ -1018,7 +1021,7 @@ impl Launcher {
                     self.profile_heads
                         .draw(face.as_deref(), 26., 7., self.scale, &t),
                 )
-                .children(signed_in.then(|| {
+                .children(show_label.then(|| {
                     div()
                         .flex()
                         .flex_col()
@@ -1058,8 +1061,10 @@ impl Launcher {
             .child(keyboard(chip, &t))
             .children(self.glass_account_menu(cx));
 
-        // Signing in with Microsoft, while nobody is: the mockup's button.
-        let sign_in = self.accounts.selected().is_none().then(|| {
+        // Signing in with Microsoft, while nobody is playing (online or offline).
+        let sign_in = (self.accounts.selected().is_none()
+            && self.accounts.offline_name().is_none())
+        .then(|| {
             keyboard(
                 div()
                     .id("topbar-sign-in")
@@ -1279,6 +1284,65 @@ impl Launcher {
                         })
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.play_as(&who);
+                            cx.notify();
+                        })),
+                    id,
+                ),
+                &t,
+            ));
+        }
+        let active_offline = now
+            .is_none()
+            .then(|| self.accounts.offline_name().map(str::to_owned))
+            .flatten();
+        for (i, offline_name) in self.accounts.offline.clone().into_iter().enumerate() {
+            let chosen = active_offline.as_deref() == Some(offline_name.as_str());
+            let pick = offline_name.clone();
+            let id = SharedString::from(format!("offline-pick-{i}"));
+            menu = menu.child(keyboard(
+                track_hover(
+                    div()
+                        .id(id.clone())
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .h(px(48.))
+                        .px(px(10.))
+                        .rounded(px(radius::CONTROL))
+                        .cursor_pointer()
+                        .child(hover_layer(&id, white(0.07), radius::CONTROL, 0.))
+                        .child(
+                            div()
+                                .relative()
+                                .size(px(30.))
+                                .rounded(px(8.))
+                                .overflow_hidden()
+                                .child(self.profile_heads.draw(None, 30., 8., self.scale, &t)),
+                        )
+                        .child(
+                            div()
+                                .relative()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    ui::text(14., FontWeight::MEDIUM, ink::FULL)
+                                        .truncate()
+                                        .child(offline_name),
+                                )
+                                .child(
+                                    ui::text(12., FontWeight::NORMAL, ink::FAINT)
+                                        .truncate()
+                                        .child(tr("Offline")),
+                                ),
+                        )
+                        .when(chosen, |d| {
+                            d.child(ui::icon("tick-02", 16., ui::color(soft)).relative())
+                        })
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.select_offline_player(&pick);
                             cx.notify();
                         })),
                     id,

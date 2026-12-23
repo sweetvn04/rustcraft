@@ -616,6 +616,11 @@ struct Launcher {
     cert_focused: bool,
     cert_error: Option<String>,
     cert_focus: FocusHandle,
+    /// Settings' Offline player name field (`glass_account`).
+    offline_input: line_edit::LineEdit,
+    offline_focused: bool,
+    offline_focus: FocusHandle,
+    offline_error: Option<String>,
     /// Opt-in data collection: the player's answer and Settings' section (`collection`).
     collection: collection::Collection,
     /// Settings' "Connect an AI agent" (`agents_page`).

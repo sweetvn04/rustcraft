@@ -49,7 +49,10 @@ impl Launcher {
     pub(super) fn who_plays(&self) -> (String, &'static str) {
         match self.accounts.selected() {
             Some(a) => (a.name.clone(), tr("Microsoft account")),
-            None => (String::new(), tr("Sign in with Microsoft")),
+            None => match self.accounts.offline_name() {
+                Some(name) => (name.to_string(), tr("Offline player")),
+                None => (String::new(), tr("Sign in with Microsoft")),
+            },
         }
     }
 

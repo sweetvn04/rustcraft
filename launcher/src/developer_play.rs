@@ -4,7 +4,6 @@
 use super::*;
 use horizon_launcher::backend::PlayFound;
 
-
 /// What Play takes from the window when it is pressed.
 pub(crate) struct Plan {
     pub(crate) tag: String,
@@ -54,16 +53,19 @@ pub(crate) fn command(
     if let Some(account::GameSession {
         file,
         offline,
+        offline_name,
         env,
         recheck,
     }) = pass
     {
         if !account::GATE_OPEN || file.is_some() {
             found.owner = Some(true);
-        }   
+        }
         found.recheck = recheck;
         if let Some(file) = file {
             cmd.arg("--session-file").arg(file);
+        } else if let Some(name) = offline_name {
+            cmd.arg("--name").arg(name);
         }
         cmd.envs(env);
         // Still play, offline, and say why.
@@ -71,6 +73,9 @@ pub(crate) fn command(
     } else {
         horizon_launcher::developer_offline::require_capability(&tag)?;
         horizon_launcher::developer_offline::mark(&mut cmd);
+        if let Some(name) = Accounts::load().offline_name() {
+            cmd.arg("--name").arg(name);
+        }
         found.notice = Some(tr(horizon_launcher::developer_offline::NOTICE).into());
     }
     let instance = match (&pack, instance_id.as_deref()) {

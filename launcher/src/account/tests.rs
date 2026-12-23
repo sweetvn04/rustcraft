@@ -902,8 +902,8 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
 }
 
 #[test]
-fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
-    let dir = std::env::temp_dir().join(format!("horizon-old-offline-{}", std::process::id()));
+fn offline_names_persist_and_are_respected_when_selected() {
+    let dir = std::env::temp_dir().join(format!("horizon-offline-names-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("skins")).unwrap();
     let store = MemoryStore::default();
@@ -911,8 +911,6 @@ fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
     old["selected"] = serde_json::Value::Null;
     old["offline"] = serde_json::json!(["Builder_1"]);
     old["offline_selected"] = serde_json::json!("Builder_1");
-    old["looks"] =
-        serde_json::json!({ "builder_1": { "skin": true, "cape": true, "model": "slim" } });
     let path = dir.join("accounts.json");
     std::fs::write(&path, old.to_string()).unwrap();
     for file in ["builder_1.png", "builder_1.cape.png"] {
@@ -921,24 +919,68 @@ fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
     let mut accounts = Accounts::load_from(&path);
     assert_eq!(accounts.accounts, vec![notch()]);
     assert!(accounts.selected().is_none());
-    // The account plays, and the save drops the names, their looks and their files.
+    assert_eq!(accounts.offline, vec!["Builder_1"]);
+    assert_eq!(accounts.offline_name(), Some("Builder_1"));
+
+    // With an offline name selected and GATE_OPEN, launch_for_game plays offline instead of
+    // auto-selecting the signed-in Microsoft account.
     let (_, ep) = mock(|_| {});
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
-    assert_eq!(pass.session.unwrap().0.uuid, UUID);
+    assert!(pass.session.is_none());
+    assert!(accounts.selected().is_none());
+
     accounts.save_to(&path).unwrap();
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(
         saved,
-        serde_json::json!({ "accounts": accounts.accounts, "selected": UUID })
+        serde_json::json!({
+            "accounts": accounts.accounts,
+            "selected": serde_json::Value::Null,
+            "offline": ["Builder_1"],
+            "offline_selected": "Builder_1",
+        })
     );
-    assert!(!dir.join("skins").exists());
+    assert!(dir.join("skins/builder_1.png").is_file());
+
+    // Without any offline name, launch_for_game still falls back to the first Microsoft account.
+    assert!(accounts.remove_offline("builder_1"));
+    assert_eq!(accounts.offline_name(), None);
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert_eq!(pass.session.unwrap().0.uuid, UUID);
+
     // The developer option of 0.2.58 reads as nothing and is not written back.
     let settings = crate::backend::Settings::parse(r#"{"dev_offline": true, "keep_versions": 3}"#);
     let saved = serde_json::to_value(&settings).unwrap();
     assert!(saved.get("dev_offline").is_none(), "{saved}");
     assert_eq!(saved["keep_versions"], 3);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn offline_name_validation_and_management() {
+    assert!(valid_offline_name("sweetvn2004"));
+    assert!(valid_offline_name("A"));
+    assert!(valid_offline_name("SixteenChars_123"));
+    assert!(!valid_offline_name(""));
+    assert!(!valid_offline_name("seventeen_chars12"));
+    assert!(!valid_offline_name("bad space"));
+    assert!(!valid_offline_name("bad-dash"));
+
+    let mut accounts = Accounts::default();
+    assert_eq!(accounts.add_offline("  SweetVN  ").unwrap(), "SweetVN");
+    assert_eq!(accounts.offline_name(), Some("SweetVN"));
+    assert!(accounts.add_offline("sweetvn").is_err());
+
+    accounts.add_offline("Player_2").unwrap();
+    assert_eq!(accounts.offline_name(), Some("Player_2"));
+
+    accounts.select_offline("sweetvn").unwrap();
+    assert_eq!(accounts.offline_name(), Some("SweetVN"));
+
+    assert!(accounts.remove_offline("SweetVN"));
+    assert_eq!(accounts.offline_name(), Some("Player_2"));
+    assert!(!accounts.remove_offline("missing"));
 }
 
 #[test]

@@ -90,6 +90,8 @@ pub fn client_leaving_unsaved(
         recheck = session.recheck;
         if let Some(file) = session.file {
             cmd.arg("--session-file").arg(file);
+        } else if let Some(name) = session.offline_name {
+            cmd.arg("--name").arg(name);
         }
         cmd.envs(session.env);
         if let Some(e) = session.offline {
@@ -97,6 +99,9 @@ pub fn client_leaving_unsaved(
         }
     } else {
         crate::developer_offline::mark(&mut cmd);
+        if let Some(name) = account::Accounts::load().offline_name() {
+            cmd.arg("--name").arg(name);
+        }
         eprintln!("{}", crate::i18n::tr(crate::developer_offline::NOTICE));
     }
     append_game_args(&mut cmd);

@@ -270,6 +270,10 @@ impl Launcher {
                     .map(|err| tr(&err).to_string())
             }),
             cert_focus: cx.focus_handle(),
+            offline_input: line_edit::LineEdit::new(String::new(), 16, 20),
+            offline_focused: false,
+            offline_focus: cx.focus_handle(),
+            offline_error: None,
             settings,
             settings_save_error: migration_error,
             links: backend::Links::default(),

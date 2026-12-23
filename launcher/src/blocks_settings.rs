@@ -124,6 +124,11 @@ impl Launcher {
                 backend::VERSION,
                 trf("the update failed: {error}", &[("error", e)])
             ),
+            SelfUpdate::Idle if !backend::self_update_allowed() => format!(
+                "{}  ·  {}",
+                backend::VERSION,
+                tr("Offline build (self-update disabled)")
+            ),
             SelfUpdate::Idle => launcher_idle_status(
                 self.updates
                     .launcher
@@ -153,7 +158,9 @@ impl Launcher {
             }
             SelfUpdate::Downloading(..) | SelfUpdate::Stuck(_) => None,
             // A newer launcher is known: the button gets it, rather than checking again.
-            SelfUpdate::Idle if self.updates.launcher.is_some() => {
+            SelfUpdate::Idle
+                if self.updates.launcher.is_some() && backend::self_update_allowed() =>
+            {
                 let release = self.updates.launcher.clone();
                 let version = release
                     .as_ref()
