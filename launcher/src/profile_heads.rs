@@ -12,7 +12,7 @@ use std::{
 const RETRY: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
-pub(super) struct Heads(HashMap<String, Head>);
+pub(super) struct Heads(HashMap<String, Head>, RefCell<HashMap<String, Head>>);
 
 struct Head {
     url: Option<String>,
@@ -99,6 +99,40 @@ impl Heads {
                     .clone(),
             )
         });
+        Self::render_box(image, size, r, t)
+    }
+
+    pub fn draw_offline(&self, name: &str, size: f32, r: f32, scale: f32, t: &Theme) -> Div {
+        let key = horizon_launcher::skins::key(name);
+        let mut cache = self.1.borrow_mut();
+        let head = cache.entry(key).or_insert_with(|| {
+            let path = horizon_launcher::skins::skin_path(&backend::data_dir(), name);
+            let face = std::fs::read(&path)
+                .ok()
+                .and_then(|bytes| horizon_launcher::heads::face(&bytes));
+            Head {
+                url: None,
+                pending: false,
+                face,
+                retry_at: None,
+                images: RefCell::default(),
+            }
+        });
+        let image = head.face.as_ref().map(|face| {
+            head.images
+                .borrow_mut()
+                .entry((size.to_bits(), scale.to_bits()))
+                .or_insert_with(|| art::bake(face, 8, 8, size / 8., scale))
+                .clone()
+        });
+        Self::render_box(image, size, r, t)
+    }
+
+    pub fn invalidate_offline(&mut self, name: &str) {
+        self.1.get_mut().remove(&horizon_launcher::skins::key(name));
+    }
+
+    fn render_box(image: Option<Arc<RenderImage>>, size: f32, r: f32, t: &Theme) -> Div {
         let d = div()
             .flex_none()
             .size(px(size))

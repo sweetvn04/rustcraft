@@ -63,6 +63,7 @@ pub mod servers;
 pub mod setup_args;
 pub mod shop;
 pub mod shortcut;
+pub mod skins;
 pub mod sources;
 pub mod tailscale;
 pub mod telemetry;

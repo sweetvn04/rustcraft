@@ -90,6 +90,9 @@ pub fn client_leaving_unsaved(
         recheck = session.recheck;
         if let Some(file) = session.file {
             cmd.arg("--session-file").arg(file);
+            cmd.env_remove("HORIZON_OFFLINE_SKIN")
+                .env_remove("HORIZON_OFFLINE_SKIN_MODEL")
+                .env_remove("HORIZON_OFFLINE_CAPE");
         } else if let Some(name) = session.offline_name {
             cmd.arg("--name").arg(name);
         }
@@ -99,8 +102,14 @@ pub fn client_leaving_unsaved(
         }
     } else {
         crate::developer_offline::mark(&mut cmd);
-        if let Some(name) = account::Accounts::load().offline_name() {
+        let accounts = account::Accounts::load();
+        if let Some(name) = accounts.offline_name() {
             cmd.arg("--name").arg(name);
+            cmd.envs(crate::skins::offline_env(
+                &data_dir(),
+                name,
+                accounts.offline_model(name),
+            ));
         }
         eprintln!("{}", crate::i18n::tr(crate::developer_offline::NOTICE));
     }

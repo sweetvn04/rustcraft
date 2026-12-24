@@ -15,7 +15,7 @@
 pub mod session;
 
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -2536,6 +2536,9 @@ pub struct Accounts {
     /// The offline player name used when no Microsoft account is selected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offline_selected: Option<String>,
+    /// Per-offline-player skin model (`classic` / `slim`), keyed by lowercase offline name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub looks: BTreeMap<String, crate::skins::OfflineLook>,
 }
 
 /// Standard Minecraft username check (`1..=16` ASCII letters, digits, `_`).
@@ -2740,6 +2743,7 @@ impl Accounts {
         if self.offline.len() == before {
             return false;
         }
+        self.looks.remove(&crate::skins::key(name));
         if self
             .offline_selected
             .as_deref()
@@ -2748,6 +2752,36 @@ impl Accounts {
             self.offline_selected = self.offline.first().cloned();
         }
         true
+    }
+
+    /// Returns the saved skin model for offline player `name` (defaults to Classic).
+    pub fn offline_model(&self, name: &str) -> crate::skins::SkinModel {
+        self.looks
+            .get(&crate::skins::key(name))
+            .map(|look| look.model)
+            .unwrap_or_default()
+    }
+
+    /// Sets the skin model (`Classic` or `Slim`) for offline player `name`.
+    pub fn set_offline_model(
+        &mut self,
+        name: &str,
+        model: crate::skins::SkinModel,
+    ) -> Result<(), String> {
+        if !self
+            .offline
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(name))
+        {
+            return Err(format!("Offline name \"{name}\" was not found."));
+        }
+        let k = crate::skins::key(name);
+        if model == crate::skins::SkinModel::Classic {
+            self.looks.remove(&k);
+        } else {
+            self.looks.insert(k, crate::skins::OfflineLook { model });
+        }
+        Ok(())
     }
 
     /// A renewed profile (its name or skin changed) in place of the old one; who plays stays.
@@ -3308,7 +3342,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
         store(),
         &mut accounts,
     )?;
-    let env = split_sessions(
+    let mut env = split_sessions(
         game_home,
         &mut accounts,
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
@@ -3318,6 +3352,13 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
     } else {
         None
     };
+    if let Some(ref name) = offline_name {
+        env.extend(crate::skins::offline_env(
+            &crate::backend::data_dir(),
+            name,
+            accounts.offline_model(name),
+        ));
+    }
     if let Err(e) = accounts.save_renewed() {
         log_line(format_args!("Horizon: the accounts are not saved: {e}"));
     }

@@ -1017,10 +1017,13 @@ impl Launcher {
                 .bg(white(if open { fill::ACTIVE } else { fill::ROW_HOVER }))
                 .when(!open, |d| d.hover(|s| s.bg(white(0.09))))
                 .cursor_pointer()
-                .child(
-                    self.profile_heads
-                        .draw(face.as_deref(), 26., 7., self.scale, &t),
-                )
+                .child(match (&face, &offline_active) {
+                    (Some(uuid), _) => self.profile_heads.draw(Some(uuid), 26., 7., self.scale, &t),
+                    (None, Some(name)) => {
+                        self.profile_heads.draw_offline(name, 26., 7., self.scale, &t)
+                    }
+                    (None, None) => self.profile_heads.draw(None, 26., 7., self.scale, &t),
+                })
                 .children(show_label.then(|| {
                     div()
                         .flex()
@@ -1318,7 +1321,13 @@ impl Launcher {
                                 .size(px(30.))
                                 .rounded(px(8.))
                                 .overflow_hidden()
-                                .child(self.profile_heads.draw(None, 30., 8., self.scale, &t)),
+                                .child(self.profile_heads.draw_offline(
+                                    &offline_name,
+                                    30.,
+                                    8.,
+                                    self.scale,
+                                    &t,
+                                )),
                         )
                         .child(
                             div()

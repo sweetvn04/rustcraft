@@ -974,12 +974,25 @@ fn offline_name_validation_and_management() {
 
     accounts.add_offline("Player_2").unwrap();
     assert_eq!(accounts.offline_name(), Some("Player_2"));
+    assert_eq!(
+        accounts.offline_model("Player_2"),
+        crate::skins::SkinModel::Classic
+    );
+    accounts
+        .set_offline_model("Player_2", crate::skins::SkinModel::Slim)
+        .unwrap();
+    assert_eq!(
+        accounts.offline_model("Player_2"),
+        crate::skins::SkinModel::Slim
+    );
 
     accounts.select_offline("sweetvn").unwrap();
     assert_eq!(accounts.offline_name(), Some("SweetVN"));
 
     assert!(accounts.remove_offline("SweetVN"));
     assert_eq!(accounts.offline_name(), Some("Player_2"));
+    assert!(accounts.remove_offline("Player_2"));
+    assert!(accounts.looks.is_empty());
     assert!(!accounts.remove_offline("missing"));
 }
 

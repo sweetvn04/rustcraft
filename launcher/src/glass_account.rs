@@ -70,6 +70,8 @@ impl Launcher {
         if accounts.remove_offline(name) {
             match accounts.save() {
                 Ok(()) => {
+                    horizon_launcher::skins::remove_all(&backend::data_dir(), name);
+                    self.profile_heads.invalidate_offline(name);
                     self.accounts = accounts;
                     self.offline_error = None;
                 }
@@ -78,11 +80,79 @@ impl Launcher {
         }
     }
 
-    /// Offline player names card: select, add, or remove an offline name.
+    fn toggle_offline_model(&mut self, name: &str) {
+        let mut accounts = Accounts::load();
+        let next = accounts.offline_model(name).toggled();
+        match accounts
+            .set_offline_model(name, next)
+            .and_then(|()| accounts.save())
+        {
+            Ok(()) => {
+                self.accounts = accounts;
+                self.offline_error = None;
+            }
+            Err(e) => self.offline_error = Some(e),
+        }
+    }
+
+    fn pick_offline_texture(&mut self, name: String, is_cape: bool, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Choose".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(mut paths))) = paths.await {
+                if let Some(src) = paths.pop() {
+                    let _ = this.update(cx, |this, cx| {
+                        let data_dir = backend::data_dir();
+                        let res = if is_cape {
+                            horizon_launcher::skins::set_cape(&data_dir, &name, &src)
+                        } else {
+                            horizon_launcher::skins::set_skin(&data_dir, &name, &src)
+                        };
+                        match res {
+                            Ok(_) => {
+                                if !is_cape {
+                                    this.profile_heads.invalidate_offline(&name);
+                                }
+                                this.offline_error = None;
+                            }
+                            Err(e) => this.offline_error = Some(e),
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn clear_offline_texture(&mut self, name: &str, is_cape: bool) {
+        let data_dir = backend::data_dir();
+        let res = if is_cape {
+            horizon_launcher::skins::clear_cape(&data_dir, name)
+        } else {
+            horizon_launcher::skins::clear_skin(&data_dir, name)
+        };
+        match res {
+            Ok(()) => {
+                if !is_cape {
+                    self.profile_heads.invalidate_offline(name);
+                }
+                self.offline_error = None;
+            }
+            Err(e) => self.offline_error = Some(e),
+        }
+    }
+
+    /// Offline player names card: select, add, remove, and configure Skin/Cape.
     fn glass_offline_card(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let soft = self.look.accent_soft;
         let focused = self.offline_focused;
+        let data_dir = backend::data_dir();
         let active_offline = self
             .accounts
             .selected()
@@ -93,8 +163,17 @@ impl Launcher {
         let mut list = div().flex().flex_col().gap(px(6.));
         for (i, name) in self.accounts.offline.clone().into_iter().enumerate() {
             let active = active_offline.as_deref() == Some(name.as_str());
+            let has_skin = horizon_launcher::skins::has_skin(&data_dir, &name);
+            let has_cape = horizon_launcher::skins::has_cape(&data_dir, &name);
+            let model = self.accounts.offline_model(&name);
             let pick_name = name.clone();
             let remove_name = name.clone();
+            let skin_pick_name = name.clone();
+            let skin_clear_name = name.clone();
+            let model_name = name.clone();
+            let cape_pick_name = name.clone();
+            let cape_clear_name = name.clone();
+
             let mut actions = div().flex().items_center().gap(px(6.));
             if !active {
                 actions = actions.child(
@@ -114,16 +193,81 @@ impl Launcher {
                     },
                 )),
             );
-            list = list.child(
+
+            let mut look_controls = div().flex().flex_wrap().items_center().gap(px(6.)).child(
+                ui::quiet(
+                    format!("offline-skin-{i}"),
+                    if has_skin {
+                        tr("Change skin…")
+                    } else {
+                        tr("Skin…")
+                    },
+                    28.,
+                    &t,
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pick_offline_texture(skin_pick_name.clone(), false, cx);
+                })),
+            );
+            if has_skin {
+                look_controls = look_controls
+                    .child(
+                        ui::quiet(
+                            format!("offline-model-{i}"),
+                            if model == horizon_launcher::skins::SkinModel::Slim {
+                                tr("Model: Slim")
+                            } else {
+                                tr("Model: Classic")
+                            },
+                            28.,
+                            &t,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.toggle_offline_model(&model_name);
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        ui::quiet(format!("offline-skin-clear-{i}"), tr("Clear skin"), 28., &t)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.clear_offline_texture(&skin_clear_name, false);
+                                cx.notify();
+                            })),
+                    );
+            }
+            look_controls = look_controls.child(
+                ui::quiet(
+                    format!("offline-cape-{i}"),
+                    if has_cape {
+                        tr("Change cape…")
+                    } else {
+                        tr("Cape…")
+                    },
+                    28.,
+                    &t,
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pick_offline_texture(cape_pick_name.clone(), true, cx);
+                })),
+            );
+            if has_cape {
+                look_controls = look_controls.child(
+                    ui::quiet(format!("offline-cape-clear-{i}"), tr("Clear cape"), 28., &t)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.clear_offline_texture(&cape_clear_name, true);
+                            cx.notify();
+                        })),
+                );
+            }
+
+            let top =
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap(px(10.))
-                    .px(px(12.))
-                    .py(px(8.))
-                    .rounded(px(radius::CONTROL))
-                    .bg(white(if active { 0.08 } else { 0.03 }))
                     .child(
                         div()
                             .flex()
@@ -135,7 +279,13 @@ impl Launcher {
                                     .size(px(28.))
                                     .rounded(px(7.))
                                     .overflow_hidden()
-                                    .child(self.profile_heads.draw(None, 28., 7., self.scale, &t)),
+                                    .child(self.profile_heads.draw_offline(
+                                        &name,
+                                        28.,
+                                        7.,
+                                        self.scale,
+                                        &t,
+                                    )),
                             )
                             .child(
                                 div()
@@ -157,7 +307,19 @@ impl Launcher {
                                     }),
                             ),
                     )
-                    .child(actions),
+                    .child(actions);
+
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .rounded(px(radius::CONTROL))
+                    .bg(white(if active { 0.08 } else { 0.03 }))
+                    .child(top)
+                    .child(look_controls),
             );
         }
 
@@ -241,15 +403,20 @@ impl Launcher {
     /// The player now.
     fn glass_who_plays(&self) -> Div {
         let t = self.theme;
-        let (uuid, name, status) = match self.accounts.selected() {
+        enum WhoHead {
+            Online(String),
+            Offline(String),
+            Empty,
+        }
+        let (who_head, name, status) = match self.accounts.selected() {
             Some(a) => (
-                Some(a.uuid.clone()),
+                WhoHead::Online(a.uuid.clone()),
                 a.name.clone(),
                 (Tone::Live, tr("Microsoft account · online servers too")),
             ),
             None => match self.accounts.offline_name() {
                 Some(offline) => (
-                    None,
+                    WhoHead::Offline(offline.to_string()),
                     offline.to_string(),
                     (
                         Tone::Live,
@@ -257,7 +424,7 @@ impl Launcher {
                     ),
                 ),
                 None => (
-                    None,
+                    WhoHead::Empty,
                     tr("Offline (auto name)").to_string(),
                     (
                         Tone::Off,
@@ -269,10 +436,15 @@ impl Launcher {
         let head = div()
             .flex_none()
             .size(px(56.))
-            .child(
-                self.profile_heads
-                    .draw(uuid.as_deref(), 56., 14., self.scale, &t),
-            );
+            .child(match &who_head {
+                WhoHead::Online(uuid) => self
+                    .profile_heads
+                    .draw(Some(uuid.as_str()), 56., 14., self.scale, &t),
+                WhoHead::Offline(offline) => self
+                    .profile_heads
+                    .draw_offline(offline, 56., 14., self.scale, &t),
+                WhoHead::Empty => self.profile_heads.draw(None, 56., 14., self.scale, &t),
+            });
         let header = div().flex().items_center().gap(px(16.)).child(head).child(
             div()
                 .flex()

@@ -2279,5 +2279,13 @@
   "Offline name (1–16 chars)": "离线名称（1–16 个字符）",
   "Offline player": "离线玩家",
   "Offline player · singleplayer & offline servers": "离线玩家 · 单人游戏与离线服务器",
-  "Offline players": "离线玩家列表"
+  "Offline players": "离线玩家列表",
+  "Cape…": "披风…",
+  "Change cape…": "更换披风…",
+  "Change skin…": "更换皮肤…",
+  "Clear cape": "清除披风",
+  "Clear skin": "清除皮肤",
+  "Model: Classic": "模型：经典",
+  "Model: Slim": "模型：纤细",
+  "Skin…": "皮肤…"
 }

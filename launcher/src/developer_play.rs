@@ -64,6 +64,9 @@ pub(crate) fn command(
         found.recheck = recheck;
         if let Some(file) = file {
             cmd.arg("--session-file").arg(file);
+            cmd.env_remove("HORIZON_OFFLINE_SKIN")
+                .env_remove("HORIZON_OFFLINE_SKIN_MODEL")
+                .env_remove("HORIZON_OFFLINE_CAPE");
         } else if let Some(name) = offline_name {
             cmd.arg("--name").arg(name);
         }
@@ -73,8 +76,14 @@ pub(crate) fn command(
     } else {
         horizon_launcher::developer_offline::require_capability(&tag)?;
         horizon_launcher::developer_offline::mark(&mut cmd);
-        if let Some(name) = Accounts::load().offline_name() {
+        let accounts = Accounts::load();
+        if let Some(name) = accounts.offline_name() {
             cmd.arg("--name").arg(name);
+            cmd.envs(horizon_launcher::skins::offline_env(
+                &backend::data_dir(),
+                name,
+                accounts.offline_model(name),
+            ));
         }
         found.notice = Some(tr(horizon_launcher::developer_offline::NOTICE).into());
     }
