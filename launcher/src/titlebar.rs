@@ -23,7 +23,7 @@ pub fn draws_brand(window: &Window) -> bool {
 
 pub fn options() -> TitlebarOptions {
     TitlebarOptions {
-        title: Some("Horizon Launcher".into()),
+        title: Some("Rustina Launcher".into()),
         // macOS and Windows place the GPUI content under the native title bar. Linux uses
         // client-side decorations below, so its title bar is transparent by construction.
         appears_transparent: cfg!(any(target_os = "macos", target_os = "windows")),
@@ -65,7 +65,7 @@ pub fn render(_theme: &Theme, _window: &Window) -> Option<Div> {
 #[cfg(target_os = "linux")]
 pub fn render(theme: &Theme, window: &Window) -> Option<Div> {
     use crate::glass::{self, Kind};
-    use crate::{blocks, mark};
+    use crate::{blocks, rustina_mark};
     use gpui::{div, prelude::*, px, Decorations, FontWeight, MouseButton};
 
     if matches!(window.window_decorations(), Decorations::Server) {
@@ -82,10 +82,12 @@ pub fn render(theme: &Theme, window: &Window) -> Option<Div> {
         .gap(px(8.))
         .px(px(12.))
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-        .child(mark(16., theme))
+        .child(rustina_mark(18.))
+        .child(blocks::pixel(13., FontWeight::MEDIUM).child("Rustina Launcher"))
         .child(
-            blocks::pixel(13., FontWeight::MEDIUM)
-                .child(horizon_launcher::i18n::tr("Horizon Launcher")),
+            blocks::pixel(11., FontWeight::NORMAL)
+                .text_color(theme.muted)
+                .child("by sweetvn"),
         );
 
     let mut bar = div()
@@ -336,7 +338,7 @@ mod windows {
     use super::*;
     use crate::glass::{self, Kind};
     use crate::glass_ui::{color, hover_edge, white};
-    use crate::{blocks, mark};
+    use crate::{blocks, rustina_mark};
     use gpui::{div, prelude::*, px, FontWeight, Hsla, SharedString, Stateful, WindowControlArea};
 
     const HEIGHT: f32 = 32.;
@@ -468,10 +470,12 @@ mod windows {
             .gap(px(8.))
             .px(px(12.))
             .window_control_area(WindowControlArea::Drag)
-            .child(mark(16., theme))
+            .child(rustina_mark(18.))
+            .child(blocks::pixel(13., FontWeight::MEDIUM).child("Rustina Launcher"))
             .child(
-                blocks::pixel(13., FontWeight::MEDIUM)
-                    .child(horizon_launcher::i18n::tr("Horizon Launcher")),
+                blocks::pixel(11., FontWeight::NORMAL)
+                    .text_color(theme.muted)
+                    .child("by sweetvn"),
             );
         Some(
             div()

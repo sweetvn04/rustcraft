@@ -605,15 +605,12 @@ impl Launcher {
             .text_color(ink)
             .child(ui::dot(tone))
             .child(div().min_w_0().truncate().child(horizon));
-        let launcher_mark = div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(px(42.))
-            .rounded(px(11.))
-            .bg(white(0.08))
-            .child(ui::icon("computer", 21., white(0.8)))
-            .into_any_element();
+        let launcher_mark = crate::rustina_mark(42.).into_any_element();
+        let edition = if horizon_launcher::portable::is_active() {
+            "Portable Offline Edition · by sweetvn"
+        } else {
+            "Custom Offline Edition · by sweetvn"
+        };
         let wide = self.window_width >= crate::glass_home::SIDE_BY_SIDE;
         div()
             .flex()
@@ -635,9 +632,21 @@ impl Launcher {
             ))
             .child(tile(
                 launcher_mark,
-                tr("Launcher").to_string(),
+                "Rustina Launcher".into(),
                 launcher,
-                div().children(launcher_action).into_any_element(),
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(white(0.62))
+                            .child(edition),
+                    )
+                    .children(launcher_action)
+                    .into_any_element(),
             ))
     }
 

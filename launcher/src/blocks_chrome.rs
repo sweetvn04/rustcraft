@@ -451,11 +451,21 @@ impl Launcher {
                 .gap(px(10.))
                 .h(px(theme::TOPBAR))
                 .px(px(8.))
-                .child(mark(24., &t))
+                .child(rustina_mark(24.))
                 .child(
-                    shell::text(theme::night::TITLE, shell::c(n.ink))
-                        .font_family(theme::DISPLAY_FONT)
-                        .child(tr("Horizon Launcher")),
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(6.))
+                        .child(
+                            shell::text(theme::night::TITLE, shell::c(n.ink))
+                                .font_family(theme::DISPLAY_FONT)
+                                .child("Rustina Launcher"),
+                        )
+                        .child(
+                            shell::text(theme::night::CAPTION, shell::c(n.muted))
+                                .child("by sweetvn"),
+                        ),
                 )
         });
         crate::pad_nav::viewport_scope(

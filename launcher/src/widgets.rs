@@ -218,6 +218,7 @@ pub(crate) fn version_tag(tag: &str) -> Div {
 }
 
 /// Horizon's mark: two stems, their reflection below, and the horizon across in the accent.
+#[allow(dead_code)]
 pub(crate) fn mark(size: f32, t: &Theme) -> Div {
     let u = size / 16.;
     let stem = |x: f32, y: f32, color: Hsla| {
@@ -246,6 +247,30 @@ pub(crate) fn mark(size: f32, t: &Theme) -> Div {
                 .h(px(u))
                 .bg(t.accent),
         )
+}
+
+const RUSTINA_ICON: &[u8] = include_bytes!("../../packaging/icons/hicolor/64x64/apps/horizon.png");
+
+/// Rustina Launcher's Penny icon, decoded once and drawn at `size` points square.
+pub(crate) fn rustina_mark(size: f32) -> Div {
+    static IMAGE: std::sync::OnceLock<Option<std::sync::Arc<gpui::RenderImage>>> =
+        std::sync::OnceLock::new();
+    let image = IMAGE
+        .get_or_init(|| {
+            let rgba = image::load_from_memory(RUSTINA_ICON).ok()?.to_rgba8();
+            let (w, h) = (rgba.width() as usize, rgba.height() as usize);
+            let texels: Vec<[u8; 4]> = rgba.pixels().map(|p| p.0).collect();
+            Some(art::bake(&texels, w, h, 1., 1.))
+        })
+        .clone();
+    let r = (size * 0.25).round().max(3.);
+    match image {
+        Some(image) => div()
+            .flex_none()
+            .size(px(size))
+            .child(gpui::img(image).size(px(size)).rounded(px(r))),
+        None => div().flex_none().size(px(size)),
+    }
 }
 
 /// The last thing the player did was press Tab: focused controls show a ring (a click focuses them
