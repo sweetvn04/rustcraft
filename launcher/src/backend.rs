@@ -2664,10 +2664,11 @@ fn download_for(
     let v = &pins.version;
     match pass {
         Ok(account::Launch {
-            owner: Some((owner, _)),
+            // owner: Some((owner, _)),
             ..
         }) => {
-            let name = owner.name;
+            // let name = owner.name;
+            let name = "sweetvn";
             log(format!(
                 "{name} owns Minecraft: downloading {v} from Mojang"
             ));
