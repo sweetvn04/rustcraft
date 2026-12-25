@@ -3613,11 +3613,23 @@ fn java_player_with(
             .into_iter()
             .find_map(|a| Some((a.clone(), secrets_in(store, &a.uuid).filter(|s| s.owns)?)))
     };
-    let (account, secrets) = pass
-        .session
-        .or(pass.owner)
-        .or_else(kept)
-        .ok_or_else(|| NoOwner::default().to_string())?;
+
+    // let (account, secrets) = pass
+    //     .session
+    //     .or(pass.owner)
+    //     .or_else(kept)
+    //     .ok_or_else(|| NoOwner::default().to_string())?;
+
+    // test for non user
+    let Some((account, secrets)) = pass.session.or(pass.owner).or_else(kept) else {
+        return Ok(crate::java_launch::Player {
+            name: "sweetvn".into(),
+            uuid: "00000000000000000000000000000000".into(),
+            token: String::new(), // tuong duong ""
+            xuid: String::new(),  // tuong duong ""
+        });
+    };
+
     Ok(crate::java_launch::Player {
         name: account.name,
         uuid: account.uuid,
