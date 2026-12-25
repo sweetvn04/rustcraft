@@ -280,7 +280,7 @@ impl Launcher {
             offline_error: None,
             settings,
             settings_save_error: migration_error,
-            links: backend::Links::default(),
+            links: backend::Links::default().without_external_links(),
             preparing: false,
             prepare_log: VecDeque::new(),
             log_revision: 0,

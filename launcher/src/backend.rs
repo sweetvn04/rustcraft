@@ -977,11 +977,25 @@ fn min_launcher_in(value: Option<&serde_json::Value>) -> Option<String> {
 
 /// The links the releases list carries, or the built-in ones without a list.
 pub fn links() -> Links {
-    release_list()
+    let links = release_list()
         .ok()
         .and_then(|snapshot| snapshot.releases().ok().map(|r| r.links.clone()))
         .filter(serde_json::Value::is_object)
-        .map_or_else(Links::default, |links| Links::parse(&links.to_string()))
+        .map_or_else(Links::default, |links| Links::parse(&links.to_string()));
+    links.without_external_links()
+}
+
+impl Links {
+    /// Clears Horizon's community/external website links while keeping server addresses and
+    /// launcher minimum-version metadata intact.
+    pub fn without_external_links(mut self) -> Self {
+        self.discord.clear();
+        self.sponsor.clear();
+        self.website.clear();
+        self.roadmap.clear();
+        self.docs.clear();
+        self
+    }
 }
 
 /// The launcher's data folder; `HORIZON_LAUNCHER_HOME` overrides it (for tests and scripts).
