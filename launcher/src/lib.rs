@@ -48,6 +48,7 @@ pub mod nightly;
 pub mod other_launchers;
 pub mod packs;
 pub mod pictures;
+pub mod portable;
 pub(crate) mod private_build_dir;
 pub mod private_window;
 pub mod process;

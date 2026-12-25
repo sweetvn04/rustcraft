@@ -74,6 +74,7 @@ impl Launcher {
         // that works; `HORIZON_LAUNCHER_DESKTOP_ENTRY=1` does it in a development build.
         if cfg!(target_os = "linux")
             && settings.desktop_entry()
+            && !horizon_launcher::portable::is_active()
             && (!cfg!(debug_assertions)
                 || std::env::var_os("HORIZON_LAUNCHER_DESKTOP_ENTRY").is_some())
         {
@@ -86,7 +87,10 @@ impl Launcher {
         // unless the player turned that off. Only from the app bundle: a test or development
         // binary leaves the real home alone.
         #[cfg(target_os = "macos")]
-        if settings.cli_path() && backend::app_bundle(backend::exe_path()).is_some() {
+        if settings.cli_path()
+            && !horizon_launcher::portable::is_active()
+            && backend::app_bundle(backend::exe_path()).is_some()
+        {
             std::thread::spawn(|| {
                 if !Settings::load().cli_path() {
                     // Turned off since this start read it: install nothing.

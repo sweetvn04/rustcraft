@@ -856,6 +856,7 @@
   "Playing offline": "离线游玩中",
   "Port gets the jars of the {count} mods this computer can port today (content with data and assets only) from the pack's own links, Modrinth, or your folder, and carries them over. The ports stay here, in {folder}.": "Port 功能会从整合包自带的链接、Modrinth 或您的文件夹中，获取这台电脑今天能够移植的 {count} 个模组的 jar 文件（仅限包含数据和资源的内容）并将其迁移过来。移植文件将保留在此处的 {folder} 中。",
   "Port {count} mods": "移植 {count} 个模组",
+  "Portable mode is active ({path}). Data stays inside this folder and cannot be moved from Settings.": "便携模式已启用（{path}）。数据保留在该文件夹内，无法在设置中迁移。",
   "Ported": "已移植",
   "Ported {mods} into horizon-mods and turned on (Options > Mods in the game).": "已将 {mods} 移植到 horizon-mods 并已启用（游戏内：选项 > 模组）。",
   "Ports": "可移植",

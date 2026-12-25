@@ -8,6 +8,7 @@ use super::*;
 // test constrains the entry thread to; Windows commits a thread stack only as it grows.
 #[cfg(windows)]
 pub(super) fn run() {
+    horizon_launcher::portable::init_from_env();
     let launcher = std::thread::Builder::new()
         .name("launcher".into())
         .stack_size(16 * 1024 * 1024)
@@ -30,6 +31,7 @@ pub(super) fn run() {
 // In particular, AppKit must stay on macOS's original main thread.
 #[cfg(not(windows))]
 pub(super) fn run() {
+    horizon_launcher::portable::init_from_env();
     run_launcher();
 }
 

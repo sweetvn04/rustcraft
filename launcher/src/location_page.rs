@@ -91,7 +91,12 @@ impl Launcher {
     }
 
     fn location_blocked(&self) -> Option<String> {
-        if environment_blocked() {
+        if let Some(root) = horizon_launcher::portable::root() {
+            Some(trf(
+                "Portable mode is active ({path}). Data stays inside this folder and cannot be moved from Settings.",
+                &[("path", &root.display().to_string())],
+            ))
+        } else if environment_blocked() {
             Some(tr("Data folders are set by HORIZON_LAUNCHER_HOME or HORIZON_HOME. Remove these environment overrides and restart the launcher before moving data here.").into())
         } else if self.location_busy() {
             Some(tr("Close the game and servers, and wait for downloads, builds, imports and sign-in to finish before moving data.").into())
