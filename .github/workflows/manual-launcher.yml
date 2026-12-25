@@ -1,0 +1,149 @@
+name: Manual Launcher Build & Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Nhánh hoặc commit cần build (để trống = custom; gõ feat/offline-launcher nếu chỉ test launcher)
+        type: string
+        default: ""
+      platform:
+        description: Hệ điều hành cần build
+        type: choice
+        default: both
+        options:
+          - both
+          - linux
+          - windows
+      run_tests:
+        description: Chạy cargo test --release trong launcher/ trên Linux
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  HORIZON_TELEMETRY_URL: "off"
+
+jobs:
+  launcher-linux:
+    name: Build & Test Launcher Linux (x64)
+    if: ${{ inputs.platform != 'windows' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space on Ubuntu runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref_name }}
+
+      - id: rust
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: launcher
+          shared-key: manual-launcher-linux
+
+      - name: Install Linux launcher dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev \
+            libvulkan-dev libasound2-dev libudev-dev
+
+      - name: Run launcher release tests in isolated scratch home
+        if: ${{ inputs.run_tests }}
+        working-directory: launcher
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          export HORIZON_LAUNCHER_HOME="$scratch/launcher"
+          export HORIZON_HOME="$scratch/game"
+          export HORIZON_LAUNCHER_LOCATION_FILE="$scratch/location.json"
+          export XDG_DATA_HOME="$scratch/data"
+          export XDG_CONFIG_HOME="$scratch/config"
+          export HORIZON_LAUNCHER_TRASH="$scratch/trash"
+          export HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
+          export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
+          export HORIZON_LAUNCHER_NO_SELF_UPDATE=1
+          export HORIZON_NO_AUDIO=1
+          skip=()
+          if [[ ! -f ../.github/workflows/game-build.yml ]]; then
+            skip=(-- --skip backend::tests::game_platform_assets_are_published)
+          fi
+          cargo test --release --locked "${skip[@]}"
+
+      - name: Build horizon-launcher (Linux release)
+        working-directory: launcher
+        run: cargo build --release --locked
+
+      - name: Package Linux launcher archive
+        run: |
+          set -euo pipefail
+          PKG="dist/rustcraft-launcher-linux"
+          mkdir -p "$PKG"
+          cp launcher/target/release/horizon-launcher "$PKG/"
+          tar czf dist/rustcraft-launcher-linux.tar.gz -C dist rustcraft-launcher-linux
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/rustcraft-launcher-linux.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  launcher-windows:
+    name: Build Launcher Windows (x64)
+    if: ${{ inputs.platform != 'linux' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref_name }}
+
+      - id: rust
+        shell: bash
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: launcher
+          shared-key: manual-launcher-windows
+
+      - name: Build horizon-launcher (Windows release)
+        shell: bash
+        working-directory: launcher
+        run: cargo build --release --locked
+
+      - name: Package Windows launcher zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="dist/rustcraft-launcher-win"
+          mkdir -p "$PKG"
+          cp launcher/target/release/horizon-launcher.exe "$PKG/"
+          (cd dist && 7z a -tzip rustcraft-launcher-win.zip rustcraft-launcher-win)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/rustcraft-launcher-win.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
