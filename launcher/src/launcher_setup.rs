@@ -427,7 +427,6 @@ impl Launcher {
             this.fetch_startup_releases();
             this.mods_auto_update();
             this.fetch_links();
-            this.watch_shop(cx);
             if home::getting_ready_preview() {
                 this.preparing = true;
                 this.play_when_prepared = this
