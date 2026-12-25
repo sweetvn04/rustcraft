@@ -136,6 +136,52 @@ pub const NORD: Theme = Theme {
     look: Look::Solid,
 };
 
+/// Rustina's night: Penny crimson dusk palette with warm coral accent.
+pub const RUSTINA_DARK: Night = Night {
+    sky: [0x180b0e, 0x241014, 0x33151b, 0x5c222a, 0x993b3b, 0xe87358],
+    page: 0x180b0e,
+    side: 0x13080b,
+    card: 0x291318,
+    card_alpha: 0.88,
+    card_hi: 0x381a20,
+    card_hi_alpha: 0.92,
+    stroke: 0xffb3a7,
+    stroke_alpha: 0.14,
+    rule_alpha: 0.10,
+    ink: 0xfff3f0,
+    ink_soft: 0xf2d6d0,
+    muted: 0xd1aba3,
+    accent: 0xc43c29,
+    accent_hi: 0xff9d88,
+    on_accent: 0xffffff,
+    success: 0x72db9e,
+    warn: 0xffc68a,
+    danger: 0xff9a9e,
+    dark: true,
+    art: SkyArt {
+        sun: [0xffe0b8, 0xffb388, 0xf07a5a],
+        far: 0x3e191f,
+        near: 0x1a0b0e,
+        cloud: [0x4c1d24, 0x8b353a, 0xd86b58],
+        lit: [0x6e2830, 0xb64b48, 0xffa080],
+        shade: 0x2b1116,
+        star: 0xfff3f0,
+        mood: Mood::Plain,
+        land: Land::Plain,
+    },
+};
+
+/// Rustina: warm crimson dusk themed after Penny, on Horizon's glass pages.
+pub const RUSTINA: Theme = Theme {
+    id: "rustina",
+    name: "Rustina",
+    description: "Crimson dusk by sweetvn",
+    sky: RUSTINA_DARK.sky,
+    accent: ThemeAccent::Colour(0xc43c29),
+    palette: Some(&RUSTINA_DARK),
+    look: Look::Glass,
+};
+
 /// Sunrise's night: warm dawn palette (plum canvas, rose and peach, warm white text).
 pub const SUNRISE_DARK: Night = Night {
     sky: [0x170c19, 0x1f0f20, 0x2c1229, 0x5a1d3a, 0x9c3a5a, 0xf08a6a],
@@ -516,7 +562,8 @@ pub const TAIGA: Theme = Theme {
 pub const HORIZON_DESCRIPTION: &str = "The pixel sunset";
 
 /// The launcher themes past Horizon's own sky: the featured families first, then the older ones.
-pub const THEMES: [Theme; 10] = [
+pub const THEMES: [Theme; 11] = [
+    RUSTINA,
     SUNRISE,
     HYPR_NEON,
     DEEP_OCEAN,
