@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           PKG="dist/rustcraft-launcher-linux"
           mkdir -p "$PKG"
-          cp launcher/target/release/horizon-launcher "$PKG/"
+          cp launcher/target/release/horizon-launcher "$PKG/rustina-launcher"
           touch "$PKG/.portable"
           tar czf dist/rustcraft-launcher-linux.tar.gz -C dist rustcraft-launcher-linux
 
@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           PKG="dist/rustcraft-launcher-win"
           mkdir -p "$PKG"
-          cp launcher/target/release/horizon-launcher.exe "$PKG/"
+          cp launcher/target/release/horizon-launcher.exe "$PKG/rustina-launcher.exe"
           touch "$PKG/.portable"
           (cd dist && 7z a -tzip rustcraft-launcher-win.zip rustcraft-launcher-win)
 
