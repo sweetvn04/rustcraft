@@ -19,6 +19,14 @@ on:
         description: Chạy cargo test --release trong launcher/ trên Linux
         type: boolean
         default: true
+      create_release:
+        description: Tự động tạo GitHub Release sau khi build xong
+        type: boolean
+        default: true
+      release_tag:
+        description: Tag Release (để trống = tự đặt rustina-YYYYMMDD-commit)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -93,6 +101,7 @@ jobs:
           PKG="dist/rustcraft-launcher-linux"
           mkdir -p "$PKG"
           cp launcher/target/release/horizon-launcher "$PKG/"
+          touch "$PKG/.portable"
           tar czf dist/rustcraft-launcher-linux.tar.gz -C dist rustcraft-launcher-linux
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -139,6 +148,7 @@ jobs:
           PKG="dist/rustcraft-launcher-win"
           mkdir -p "$PKG"
           cp launcher/target/release/horizon-launcher.exe "$PKG/"
+          touch "$PKG/.portable"
           (cd dist && 7z a -tzip rustcraft-launcher-win.zip rustcraft-launcher-win)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -147,3 +157,55 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: [launcher-linux, launcher-windows]
+    if: >-
+      always() &&
+      inputs.create_release &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      (needs.launcher-linux.result == 'success' || needs.launcher-windows.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || 'custom' }}
+
+      - name: Download build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download "${{ github.run_id }}" --dir dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          FULL_SHA="$(git rev-parse HEAD)"
+          TODAY="$(date -u +%Y%m%d)"
+          TAG="${INPUT_TAG:-rustina-${TODAY}-${SHORT_SHA}}"
+
+          mapfile -t FILES < <(find dist -type f \( -name '*.tar.gz' -o -name '*.zip' \) | sort)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No release archives found in dist/" >&2
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "${FILES[@]}"
+          else
+            gh release create "$TAG" \
+              --target "$FULL_SHA" \
+              --title "Rustina Launcher $TAG" \
+              --generate-notes \
+              "${FILES[@]}"
+          fi
